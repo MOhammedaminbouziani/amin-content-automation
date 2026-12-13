@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - generate.py
+      - bubble.py
       - .github/workflows/content.yml
   schedule:
     - cron: '15 4 * * *'
@@ -29,7 +29,7 @@ jobs:
         run: |
           export TZ=Europe/Amsterdam
           echo "BATCH_DATE=$(date +%F)" >> "$GITHUB_ENV"
-          python generate.py --count 8
+          python bubble.py --count 8
           python -c "import json; print(json.load(open('out/manifest.json')))"
       - name: Verify video format
         run: |
@@ -47,8 +47,8 @@ jobs:
             echo "Idea bank exhausted; add new original ideas before further rendering."
             exit 0
           fi
-          tag="batch-$BATCH_DATE"
+          tag="bubble-$BATCH_DATE"
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --title "Amin Finds $BATCH_DATE" --notes "Original editorial media; not a TikTok publication."
+            gh release create "$tag" --title "Amin Finds $BATCH_DATE" --notes "Original Bubble Wrap format experiment; not a TikTok publication."
           fi
           gh release upload "$tag" out/manifest.json "${videos[@]}" --clobber

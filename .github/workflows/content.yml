@@ -1,0 +1,54 @@
+name: Amin content production
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - generate.py
+      - .github/workflows/content.yml
+  schedule:
+    - cron: '15 4 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: amin-content
+  cancel-in-progress: false
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          python -m pip install Pillow==11.3.0
+      - name: Render batch
+        run: |
+          export TZ=Europe/Amsterdam
+          echo "BATCH_DATE=$(date +%F)" >> "$GITHUB_ENV"
+          python generate.py --count 8
+          python -c "import json; print(json.load(open('out/manifest.json')))"
+      - name: Verify video format
+        run: |
+          for f in out/*.mp4; do
+            [ -f "$f" ] || continue
+            ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height -of json "$f" | python -c "import json,sys; s=json.load(sys.stdin)['streams'][0]; assert (s['codec_name'],s['width'],s['height'])==('h264',1080,1920)"
+          done
+      - name: Make original media available to scheduler
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          videos=(out/*.mp4)
+          if [ "${#videos[@]}" -eq 0 ]; then
+            echo "Idea bank exhausted; add new original ideas before further rendering."
+            exit 0
+          fi
+          tag="batch-$BATCH_DATE"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --title "Amin Finds $BATCH_DATE" --notes "Original editorial media; not a TikTok publication."
+          fi
+          gh release upload "$tag" out/manifest.json "${videos[@]}" --clobber
